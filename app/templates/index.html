@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OAG CVE-2026-115547 Defense Console</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --danger: #f87171;
+      --warn: #fbbf24;
+      --ok: #34d399;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 24px; }
+    .container { max-width: 1120px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 24px; }
+    h1 { margin: 0; font-size: 1.5rem; }
+    .badge { padding: 4px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; background: #7f1d1d; color: #fecaca; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; margin-bottom: 20px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+    .card h2 { margin-top: 0; font-size: 1.1rem; color: var(--accent); }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin: 10px 0 4px; }
+    input, select, button {
+      width: 100%; padding: 10px; border-radius: 8px; border: 1px solid var(--border);
+      background: #0f172a; color: var(--text); font-size: 0.92rem;
+    }
+    button { background: var(--accent); color: #0f172a; font-weight: 700; cursor: pointer; margin-top: 14px; border: none; }
+    button:hover { opacity: 0.92; }
+    .preset-row { display: flex; gap: 8px; margin-top: 10px; }
+    .preset-row button { margin-top: 0; background: #334155; color: var(--text); font-weight: 500; font-size: 0.8rem; padding: 7px; }
+    pre {
+      background: #020617; border: 1px solid var(--border); border-radius: 8px;
+      padding: 12px; overflow-x: auto; font-size: 0.82rem; color: #e2e8f0;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    .status-VULNERABLE, .status-vulnerable_processed_200 { color: var(--danger); font-weight: 700; }
+    .status-PATCHED, .status-accepted_200 { color: var(--ok); font-weight: 700; }
+    .status-blocked_400, .status-denied_403 { color: var(--warn); font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Enterprise Identity Perimeter Defense Console</h1>
+        <small style="color: var(--muted)">Okta Access Gateway Admin Console Input Validation Lab (Safe Simulation)</small>
+      </div>
+      <span class="badge">CVE-2026-115547 | CVSS 9.1</span>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <h2>Admin Console Simulator</h2>
+        <label for="role">Role (X-OAG-Role)</label>
+        <select id="role">
+          <option value="admin">admin</option>
+          <option value="user">user (non-admin)</option>
+        </select>
+
+        <label for="user">Admin Username</label>
+        <input id="user" value="secops-admin" />
+
+        <label for="version">Appliance Version</label>
+        <select id="version">
+          <option value="2026.9.1">2026.9.1 (Vulnerable)</option>
+          <option value="2026.10.2">2026.10.2 (Patched)</option>
+        </select>
+
+        <label for="field">Config Field</label>
+        <input id="field" value="upstream_host" />
+
+        <label for="value">Config Value</label>
+        <input id="value" value="app-prod.internal" />
+
+        <div class="preset-row">
+          <button type="button" onclick="setPreset('safe')">Safe Value</button>
+          <button type="button" onclick="setPreset('crafted')">Test CWE-94 Input</button>
+        </div>
+
+        <button type="button" onclick="sendConfig()">Submit Config Update</button>
+      </div>
+
+      <div class="card">
+        <h2>API Response</h2>
+        <pre id="responseBox">Submit a configuration request to inspect the response.</pre>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom: 20px;">
+      <h2>Patch & Exposure Compliance Audit</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Hostname</th>
+            <th>Version</th>
+            <th>Console Exposed</th>
+            <th>Status</th>
+            <th>Recommended Action</th>
+          </tr>
+        </thead>
+        <tbody id="auditBody"></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>Live Audit Telemetry (logs/oag_audit.jsonl)</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Event Type</th>
+            <th>User</th>
+            <th>Version</th>
+            <th>Input Sample</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="alertsBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    function setPreset(type) {
+      document.getElementById("value").value =
+        type === "crafted" ? "app.internal; whoami" : "app-prod.internal";
+    }
+
+    async function sendConfig() {
+      const role = document.getElementById("role").value;
+      const user = document.getElementById("user").value;
+      const version = document.getElementById("version").value;
+      const field = document.getElementById("field").value;
+      const value = document.getElementById("value").value;
+
+      const res = await fetch("/admin/config", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-OAG-Role": role,
+          "X-OAG-User": user,
+          "X-OAG-Version": version
+        },
+        body: JSON.stringify({ field, value })
+      });
+
+      const data = await res.json();
+      document.getElementById("responseBox").textContent =
+        `HTTP ${res.status}\n` + JSON.stringify(data, null, 2);
+      loadAlerts();
+    }
+
+    async function loadAudit() {
+      const res = await fetch("/api/audit");
+      const data = await res.json();
+      const body = document.getElementById("auditBody");
+      body.innerHTML = data.results.map(item => `
+        <tr>
+          <td>${item.hostname}</td>
+          <td>${item.version}</td>
+          <td>${item.console_publicly_exposed ? "Yes" : "No"}</td>
+          <td class="status-${item.status}">${item.status}</td>
+          <td>${item.action}</td>
+        </tr>
+      `).join("");
+    }
+
+    async function loadAlerts() {
+      const res = await fetch("/api/alerts");
+      const data = await res.json();
+      const body = document.getElementById("alertsBody");
+      body.innerHTML = data.alerts.map(ev => `
+        <tr>
+          <td>${ev.event_type || "-"}</td>
+          <td>${ev.user || "-"}</td>
+          <td>${ev.oag_version || "-"}</td>
+          <td><code>${ev.value_sample || "-"}</code></td>
+          <td class="status-${ev.status}">${ev.status || "-"}</td>
+        </tr>
+      `).join("");
+    }
+
+    loadAudit();
+    loadAlerts();
+  </script>
+</body>
+</html>

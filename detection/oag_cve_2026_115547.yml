@@ -1,0 +1,31 @@
+title: Okta Access Gateway Admin Console Input Validation Abuse (CVE-2026-115547)
+id: 9f3c7c21-8b42-4c9a-9a10-202611554701
+status: experimental
+description: Detects suspicious administrative configuration inputs targeting Okta Access Gateway versions prior to 2026.10.2 that may lead to command execution under the OAG service account.
+references:
+  - https://cybersecuritynews.com/okta-access-gateway-flaw/
+author: Karthik Shankar Prasad
+date: 2026/12/26
+tags:
+  - attack.execution
+  - attack.t1059
+  - cve.2026.115547
+logsource:
+  product: okta_access_gateway
+  service: admin_console
+detection:
+  selection:
+    event_type:
+      - 'simulated_command_execution_risk'
+      - 'config_validation_blocked'
+  keywords:
+    value_sample|contains:
+      - ';'
+      - '&&'
+      - '|'
+      - '$('
+      - '`'
+  condition: selection or keywords
+falsepositives:
+  - Legitimate configuration strings containing special characters (rare in hostnames/headers)
+level: critical
